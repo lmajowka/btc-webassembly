@@ -3,38 +3,121 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bitcoin Address Generator</title>
+  <title>Bitcoin Address Search</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; }
+    label { display: block; margin-top: 12px; }
     input { width: 100%; padding: 8px; font-family: monospace; font-size: 14px; box-sizing: border-box; }
     button { margin-top: 10px; padding: 8px 16px; cursor: pointer; }
-    #result { margin-top: 16px; font-family: monospace; word-break: break-all; }
+    button:disabled { cursor: default; opacity: 0.5; }
+    #status { margin-top: 16px; font-family: monospace; word-break: break-all; white-space: pre-line; }
   </style>
 </head>
 <body>
-  <h1>Bitcoin Private Key to Address</h1>
-  <label for="privkey">Private key (64 hex characters):</label>
+  <h1>Bitcoin Address Search</h1>
+
+  <label for="privkey">Starting private key (64 hex characters):</label>
   <input id="privkey" type="text" maxlength="64"
          placeholder="0000000000000000000000000000000000000000000000000000000000000001">
-  <button id="btn" disabled>Generate Address</button>
-  <div id="result"></div>
+
+  <label for="address">Target address (legacy compressed, starts with 1):</label>
+  <input id="address" type="text"
+         placeholder="1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH">
+
+  <button id="startBtn" disabled>Start Search</button>
+  <button id="stopBtn" disabled>Stop</button>
+  <div id="status"></div>
 
   <script type="module">
-    import init, { private_key_to_address } from './pkg/bwa.js';
+    import init, { search_batch } from './pkg/bwa.js';
 
     await init();
-    const btn = document.getElementById('btn');
-    btn.disabled = false;
 
-    btn.addEventListener('click', () => {
-      const key = document.getElementById('privkey').value.trim();
-      const result = document.getElementById('result');
-      try {
-        const address = private_key_to_address(key);
-        result.textContent = address;
-      } catch (e) {
-        result.textContent = 'Error: ' + e.message;
+    const BATCH_SIZE = 5000;
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const statusDiv = document.getElementById('status');
+    let running = false;
+
+    startBtn.disabled = false;
+
+    startBtn.addEventListener('click', () => {
+      if (running) return;
+
+      const startKeyHex = document.getElementById('privkey').value.trim();
+      const targetAddress = document.getElementById('address').value.trim();
+
+      if (!/^[0-9a-fA-F]{64}$/.test(startKeyHex)) {
+        statusDiv.textContent = 'Error: private key must be exactly 64 hex characters.';
+        return;
       }
+      if (!targetAddress) {
+        statusDiv.textContent = 'Error: please enter a target address.';
+        return;
+      }
+
+      running = true;
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+
+      let currentKey = BigInt('0x' + startKeyHex);
+      let totalChecked = 0;
+      let lastSpeedTime = performance.now();
+      let keysAtLastSpeed = 0;
+
+      statusDiv.textContent = 'Searching...';
+
+      function runBatch() {
+        if (!running) return;
+
+        const keyHex = currentKey.toString(16).padStart(64, '0');
+
+        let found;
+        try {
+          found = search_batch(keyHex, targetAddress, BATCH_SIZE);
+        } catch (e) {
+          running = false;
+          startBtn.disabled = false;
+          stopBtn.disabled = true;
+          statusDiv.textContent = 'Error: ' + e.message;
+          return;
+        }
+
+        totalChecked += BATCH_SIZE;
+        currentKey += BigInt(BATCH_SIZE);
+
+        if (found) {
+          running = false;
+          startBtn.disabled = false;
+          stopBtn.disabled = true;
+          alert('Found! Private key: ' + found);
+          statusDiv.textContent = 'FOUND! Private key: ' + found + '\nTotal keys checked: ' + totalChecked.toLocaleString();
+          return;
+        }
+
+        const now = performance.now();
+        if (now - lastSpeedTime >= 5000) {
+          const elapsed = (now - lastSpeedTime) / 1000;
+          const speed = Math.round((totalChecked - keysAtLastSpeed) / elapsed);
+          statusDiv.textContent =
+            'Speed: ' + speed.toLocaleString() + ' keys/sec\n' +
+            'Total checked: ' + totalChecked.toLocaleString() + '\n' +
+            'Current key: ' + keyHex;
+          lastSpeedTime = now;
+          keysAtLastSpeed = totalChecked;
+        }
+
+        setTimeout(runBatch, 0);
+      }
+
+      runBatch();
+    });
+
+    stopBtn.addEventListener('click', () => {
+      running = false;
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      statusDiv.textContent += '\nStopped.';
     });
   </script>
 </body>
