@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bitcoin Address Generator</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; }
+    input { width: 100%; padding: 8px; font-family: monospace; font-size: 14px; box-sizing: border-box; }
+    button { margin-top: 10px; padding: 8px 16px; cursor: pointer; }
+    #result { margin-top: 16px; font-family: monospace; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h1>Bitcoin Private Key to Address</h1>
+  <label for="privkey">Private key (64 hex characters):</label>
+  <input id="privkey" type="text" maxlength="64"
+         placeholder="0000000000000000000000000000000000000000000000000000000000000001">
+  <button id="btn" disabled>Generate Address</button>
+  <div id="result"></div>
+
+  <script type="module">
+    import init, { private_key_to_address } from './pkg/bwa.js';
+
+    await init();
+    const btn = document.getElementById('btn');
+    btn.disabled = false;
+
+    btn.addEventListener('click', () => {
+      const key = document.getElementById('privkey').value.trim();
+      const result = document.getElementById('result');
+      try {
+        const address = private_key_to_address(key);
+        result.textContent = address;
+      } catch (e) {
+        result.textContent = 'Error: ' + e.message;
+      }
+    });
+  </script>
+</body>
+</html>
